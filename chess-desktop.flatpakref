@@ -1,0 +1,10 @@
+[Flatpak Ref]
+Name=app.chessdesktop.client
+Branch=master
+Title=Chess Desktop
+Url=https://brent-holden.github.io/chessdesktop-flatpak/repo/
+SuggestRemoteName=chess-desktop
+Homepage=https://github.com/brent-holden/chessdesktop-flatpak
+RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+IsRuntime=false
+GPGKey=mDMEayA4ghYJKwYBBAHaRw8BAQdA2TKe6vTAIxEOoXI4n1yu8mEzslqR7TVo5DTJtSnxdXK0T0NoZXNzIERlc2t0b3AgRmxhdHBhayByZXBvc2l0b3J5IDwzMzQ0MzYrYnJlbnQtaG9sZGVuQHVzZXJzLm5vcmVwbHkuZ2l0aHViLmNvbT6IkwQTFgoAOxYhBOjp10nOh0D752Dn3cQdogosSCxDBQJrIDiCAhsDBQsJCAcCAiICBhUKCQgLAgQWAgMBAh4HAheAAAoJEMQdogosSCxDl+UBAPjQo3AoETN7bBgqcb52Iz3O5S4vVtsEeKW1G5Vq7fXWAP9pNkPf5QstZd9sKfQTcJC0D3BZMlSN55sPcG2MhrkJBg==
