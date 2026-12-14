@@ -96,12 +96,14 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq flatpak ostree
-          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak --user install -y --noninteractive flathub \
+          sudo apt-get install -y -qq flatpak flatpak-builder ostree
+          # Ubuntu >= 23.10 restricts unprivileged user namespaces; flatpak
+          # build sandboxes (bubblewrap) need them.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y --noninteractive flathub \
             org.freedesktop.Platform//26.08 \
-            org.freedesktop.Sdk//26.08 \
-            org.flatpak.Builder
+            org.freedesktop.Sdk//26.08
 
       - name: Import the signing key
         if: ${{ steps.upstream.outputs.changed == 'true' || inputs.force == true }}
@@ -121,7 +123,7 @@ jobs:
         if: ${{ steps.upstream.outputs.changed == 'true' || inputs.force == true }}
         run: |
           set -euo pipefail
-          flatpak run org.flatpak.Builder --user --force-clean \
+          flatpak-builder --force-clean \
             --state-dir=.flatpak-builder --repo=.flatpak-builder/repo \
             .flatpak-builder/build app.chessdesktop.client.yml
           version=$(grep -o '<release version="[^"]*"' \

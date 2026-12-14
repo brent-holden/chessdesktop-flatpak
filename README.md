@@ -44,8 +44,8 @@ A scheduled [GitHub Actions workflow](.github/workflows/publish.yml) checks
 upstream daily. When Chess Desktop publishes a new AppImage release it:
 
 1. Downloads it and pins the new `sha256` in the manifest (`scripts/bump.py`)
-2. Builds the Flatpak with the same Flathub builder used locally
-   (`org.flatpak.Builder`, Freedesktop 26.08)
+2. Builds the Flatpak with distro `flatpak-builder` against the Freedesktop
+   26.08 runtimes (the same manifest and build steps used locally)
 3. Signs it with the `SIGNING_KEY` repo secret and publishes to the `gh-pages`
    repository
 4. Commits the version bump back to `main`
