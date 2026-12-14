@@ -1,0 +1,204 @@
+name: Publish Flatpak
+
+# Builds and publishes the Chess Desktop Flatpak whenever upstream
+# (vocaldll/chess-desktop) posts a new AppImage release:
+#
+#   1. Compare the latest upstream release with the version pinned in
+#      assets/app.chessdesktop.client.metainfo.xml.
+#   2. On a new release: download the AppImage, pin its sha256
+#      (scripts/bump.py), build, sign, and publish to the gh-pages
+#      Flatpak repository, then commit the version bump to main.
+#
+# The signing key is the SIGNING_KEY repo secret (the dedicated key from
+# ~/.local/share/chessdesktop-flatpak-release/gnupg on the maintainer's
+# machine, ASCII-armored).
+#
+# Scheduled runs with no new release do nothing. GitHub disables schedules
+# after 60 days of repository inactivity; use workflow_dispatch (force)
+# to republish if that ever happens.
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild and republish even without a new upstream release
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  APP: app.chessdesktop.client
+  NAME: Chess Desktop
+  URL: https://brent-holden.github.io/chessdesktop-flatpak
+  HOMEPAGE: https://github.com/brent-holden/chessdesktop-flatpak
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Find the latest upstream release
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release=$(gh api repos/vocaldll/chess-desktop/releases/latest)
+          tag=$(jq -r .tag_name <<<"$release")
+          date=$(jq -r .published_at <<<"$release" | cut -dT -f1)
+          asset=$(jq -r '.assets[] | select(.name == "Chess-Desktop-x86_64.AppImage") | .browser_download_url' <<<"$release")
+          if [ -z "$asset" ]; then
+            echo "::error::upstream $tag has no Chess-Desktop-x86_64.AppImage asset"
+            exit 1
+          fi
+          version=${tag#v}
+          current=$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' assets/app.chessdesktop.client.metainfo.xml | head -1)
+          if [ "$version" = "$current" ]; then
+            changed=false
+            echo "Upstream $tag is already packaged ($current); nothing to do."
+          else
+            changed=true
+            echo "New upstream release: $tag (packaged: $current)"
+          fi
+          {
+            echo "version=$version"
+            echo "date=$date"
+            echo "asset=$asset"
+            echo "changed=$changed"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download the new AppImage and pin it
+        if: steps.upstream.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          curl --location --fail --silent --show-error \
+            --output /tmp/chess-desktop.AppImage \
+            "${{ steps.upstream.outputs.asset }}"
+          sha=$(sha256sum /tmp/chess-desktop.AppImage | cut -d' ' -f1)
+          scripts/bump.py \
+            "${{ steps.upstream.outputs.version }}" \
+            "${{ steps.upstream.outputs.date }}" \
+            "$sha"
+          rm /tmp/chess-desktop.AppImage
+
+      - name: Install flatpak toolchain
+        if: ${{ steps.upstream.outputs.changed == 'true' || inputs.force == true }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flatpak ostree
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install -y --noninteractive flathub \
+            org.freedesktop.Platform//26.08 \
+            org.freedesktop.Sdk//26.08 \
+            org.flatpak.Builder
+
+      - name: Import the signing key
+        if: ${{ steps.upstream.outputs.changed == 'true' || inputs.force == true }}
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 -p "$GNUPGHOME"
+          printf '%s' "$SIGNING_KEY" | gpg --import
+          key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+          [ -n "$key" ] || { echo "::error::no signing key after import"; exit 1; }
+          echo "KEY=$key" >> "$GITHUB_ENV"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+
+      - name: Build the Flatpak
+        if: ${{ steps.upstream.outputs.changed == 'true' || inputs.force == true }}
+        run: |
+          set -euo pipefail
+          flatpak run org.flatpak.Builder --user --force-clean \
+            --state-dir=.flatpak-builder --repo=.flatpak-builder/repo \
+            .flatpak-builder/build app.chessdesktop.client.yml
+          version=$(grep -o '<release version="[^"]*"' \
+            .flatpak-builder/build/files/share/metainfo/$APP.metainfo.xml |
+            head -1 | cut -d'"' -f2)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Publish to the GitHub Pages Flatpak repository
+        if: ${{ steps.upstream.outputs.changed == 'true' || inputs.force == true }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PAGES="$RUNNER_TEMP/pages"
+          repo_url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code "$repo_url" gh-pages >/dev/null 2>&1; then
+            rm -rf "$PAGES"
+            git clone --quiet --branch gh-pages --single-branch --depth 1 "$repo_url" "$PAGES"
+          else
+            mkdir -p "$PAGES" && git -C "$PAGES" init --quiet -b gh-pages
+            git -C "$PAGES" remote add origin "$repo_url"
+          fi
+          git -C "$PAGES" config user.name "github-actions[bot]"
+          git -C "$PAGES" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -d "$PAGES/repo" ] || ostree init --mode=archive-z2 --repo="$PAGES/repo"
+
+          flatpak build-commit-from --gpg-sign="$KEY" --src-repo=.flatpak-builder/repo \
+            --subject="$NAME $VERSION" "$PAGES/repo" "app/$APP/x86_64/master"
+          flatpak build-update-repo --gpg-sign="$KEY" --generate-static-deltas --prune --prune-depth=3 \
+            --title="$NAME" --homepage="$HOMEPAGE" --default-branch=master "$PAGES/repo"
+
+          keydata=$(gpg --export "$KEY" | base64 -w0)
+          cat > "$PAGES/chess-desktop.flatpakrepo" <<REPO
+          [Flatpak Repo]
+          Title=$NAME
+          Url=$URL/repo/
+          Homepage=$HOMEPAGE
+          Comment=Flatpak packaging of Chess Desktop, the Chess.com and Lichess desktop client
+          DefaultBranch=master
+          GPGKey=$keydata
+          REPO
+          cat > "$PAGES/chess-desktop.flatpakref" <<REF
+          [Flatpak Ref]
+          Name=$APP
+          Branch=master
+          Title=$NAME
+          Url=$URL/repo/
+          SuggestRemoteName=chess-desktop
+          Homepage=$HOMEPAGE
+          RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+          IsRuntime=false
+          GPGKey=$keydata
+          REF
+          cat > "$PAGES/index.html" <<HTML
+          <!doctype html>
+          <meta charset="utf-8">
+          <title>Chess Desktop Flatpak repository</title>
+          <h1>Chess Desktop Flatpak repository</h1>
+          <p>Install Chess Desktop $VERSION and get updates through <code>flatpak update</code> or GNOME Software:</p>
+          <pre>flatpak install --user $URL/chess-desktop.flatpakref</pre>
+          <p>See the <a href="$HOMEPAGE">README</a>.</p>
+          HTML
+          touch "$PAGES/.nojekyll"
+
+          git -C "$PAGES" checkout --quiet --orphan gh-pages-new
+          git -C "$PAGES" add -A
+          git -C "$PAGES" commit --quiet -m "Flatpak repository: $NAME $VERSION"
+          git -C "$PAGES" branch --quiet -M gh-pages
+          git -C "$PAGES" push --quiet --force origin gh-pages
+          echo "Published $NAME $VERSION to $URL/repo/"
+
+      - name: Commit the version bump to main
+        if: steps.upstream.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -am "Package Chess Desktop ${{ steps.upstream.outputs.version }}"
+          git push --quiet
+          echo "Bumped main to Chess Desktop ${{ steps.upstream.outputs.version }}"

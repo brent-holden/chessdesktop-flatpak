@@ -64,7 +64,7 @@ modules:
       # zlib compression, so optional compressor support is not required.
       # flatpak-builder strips the archive's single top-level directory,
       # so the sources are at ./squashfs inside the build sandbox.
-      - make -C squashfs-tools XZ_SUPPORT=0 LZO_SUPPORT=0 ZSTD_SUPPORT=0 -j "${FLATPAK_BUILDER_N_JOBS}"
+      - make -C squashfs-tools XZ_SUPPORT=0 LZO_SUPPORT=0 ZSTD_SUPPORT=0 -j "$(nproc)"
       - install -Dm755 squashfs-tools/unsquashfs /app/bin/unsquashfs
 
   - name: chess-desktop
