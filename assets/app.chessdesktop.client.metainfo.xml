@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.chessdesktop.client</id>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>Chess Desktop</name>
+  <summary>Desktop client for Chess.com and Lichess</summary>
+
+  <description>
+    <p>
+      Chess Desktop plays Chess.com and Lichess natively on your desktop, in
+      one app with focused, distraction-free windows.
+    </p>
+    <ul>
+      <li>Chess.com and Lichess in one app: switch between them instantly, stay signed in to both</li>
+      <li>Picks up where you left off: remembers the last page on each site, window size, and position</li>
+      <li>Fewer distractions: hide chat and both players' ratings, or anonymize your opponent entirely</li>
+      <li>Numbered arrows: right-click arrows are numbered in the order you drew them</li>
+      <li>Review on Lichess: one click imports a finished Chess.com game and starts a free computer analysis</li>
+      <li>Desktop controls: always-on-top mode, keep-awake during games, volume control from the title bar</li>
+      <li>Discord Rich Presence support</li>
+    </ul>
+    <p>
+      Chess Desktop is an independent, unofficial client and is not affiliated
+      with Chess.com or Lichess. All trademarks belong to their owners.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">app.chessdesktop.client.desktop</launchable>
+
+  <url type="homepage">https://chessdesktop.app</url>
+  <url type="bugtracker">https://github.com/vocaldll/chess-desktop/issues</url>
+  <url type="vcs-browser">https://github.com/vocaldll/chess-desktop</url>
+
+  <developer_name>vocal</developer_name>
+
+  <content_rating type="oars-1.1"/>
+
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </recommends>
+
+  <releases>
+    <release version="0.8.4" date="2026-12-11">
+      <description>
+        <p>Update packaging to upstream v0.8.4.</p>
+      </description>
+    </release>
+  </releases>
+</component>

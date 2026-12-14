@@ -1,0 +1,10 @@
+# flatpak-builder working state
+/.flatpak-builder/
+/build/
+/repo/
+
+# local inspection copies of upstream artifacts
+/downloads/
+
+# local project-scope marker
+/.claude/

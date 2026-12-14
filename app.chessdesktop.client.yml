@@ -1,0 +1,124 @@
+app-id: app.chessdesktop.client
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: chess-desktop
+separate-locales: false
+
+# Chess Desktop is an Electron app; Chromium's sandbox cannot run inside a
+# Flatpak sandbox (no user namespaces), so the launcher passes --no-sandbox.
+# The Flatpak sandbox is the security boundary.
+#
+# Upstream's own AppRun script applies the same fallback whenever unprivileged
+# user namespaces are unavailable.
+
+finish-args:
+  # X11 (fallback) + Wayland
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  # Sound
+  - --socket=pulseaudio
+  # GPU acceleration
+  - --device=dri
+  # Chess.com / Lichess / Sentry
+  - --share=network
+  # Desktop notifications (libnotify)
+  - --talk-name=org.freedesktop.Notifications
+  # Tray icon (StatusNotifier)
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Keep-awake during games (powerSaveBlocker)
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --talk-name=org.gnome.SessionManager
+  # Discord Rich Presence. The app probes $XDG_RUNTIME_DIR for:
+  #   discord-ipc-N            (native Discord)
+  #   app/com.discordapp.Discord/discord-ipc-N  (Flatpak Discord)
+  #   snap.discord/...         (not applicable on Flatpak)
+  - --filesystem=xdg-run/app/com.discordapp.Discord
+  - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/discord-ipc-1
+  - --filesystem=xdg-run/discord-ipc-2
+  - --filesystem=xdg-run/discord-ipc-3
+  - --filesystem=xdg-run/discord-ipc-4
+  - --filesystem=xdg-run/discord-ipc-5
+  - --filesystem=xdg-run/discord-ipc-6
+  - --filesystem=xdg-run/discord-ipc-7
+  - --filesystem=xdg-run/discord-ipc-8
+  - --filesystem=xdg-run/discord-ipc-9
+  # Prefer native Wayland windows when available
+  - --env=ELECTRON_OZONE_PLATFORM_HINT=auto
+
+modules:
+  # Needed to extract the AppImage's SquashFS payload without executing it.
+  - name: squashfs-tools
+    cleanup:
+      - /bin/mksquashfs
+      - /bin/*.1
+    sources:
+      - type: archive
+        url: https://github.com/plougher/squashfs-tools/releases/download/4.7/squashfs-tools-4.7.tar.gz
+        sha256: f1605ef720aa0b23939a49ef4491f6e734333ccc4bda4324d330da647e105328
+    buildsystem: simple
+    build-commands:
+      # Only unsquashfs is needed; AppImage payloads from electron-builder use
+      # zlib compression, so optional compressor support is not required.
+      # flatpak-builder strips the archive's single top-level directory,
+      # so the sources are at ./squashfs inside the build sandbox.
+      - make -C squashfs-tools XZ_SUPPORT=0 LZO_SUPPORT=0 ZSTD_SUPPORT=0 -j "${FLATPAK_BUILDER_N_JOBS}"
+      - install -Dm755 squashfs-tools/unsquashfs /app/bin/unsquashfs
+
+  - name: chess-desktop
+    buildsystem: simple
+    sources:
+      # Official upstream release artifact (v0.8.4, x86_64). MIT licensed.
+      - type: file
+        url: https://github.com/vocaldll/chess-desktop/releases/download/v0.8.4/Chess-Desktop-x86_64.AppImage
+        sha256: dd1bfc8eb07c0593b8ef856fca23c1545f34444eefbdf443431784ce82143cbb
+        dest-filename: chess-desktop.AppImage
+      - type: file
+        path: assets/app.chessdesktop.client.desktop
+      - type: file
+        path: assets/app.chessdesktop.client.metainfo.xml
+      - type: script
+        dest-filename: chess-desktop-wrapper
+        commands:
+          - export LD_LIBRARY_PATH="/app/chess-desktop/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          - exec /app/chess-desktop/chess-desktop --no-sandbox "$@"
+    build-commands:
+      # An AppImage is an ELF binary (the AppImage runtime) with a SquashFS
+      # filesystem appended. Extract it passively: compute the exact end of
+      # the ELF from its header, then cut the payload off with tail(1) and
+      # unpack it. Nothing from the artifact is ever executed.
+      - |
+        offset="$(python3 -c '
+        import struct, sys
+        with open("chess-desktop.AppImage", "rb") as f:
+            d = f.read(64)
+        if d[:4] != b"\x7fELF":
+            sys.exit("not an ELF file")
+        if d[4] != 2 or d[5] != 1:
+            sys.exit("expected 64-bit little-endian ELF")
+        shoff = struct.unpack("<Q", d[40:48])[0]
+        shentsize = struct.unpack("<H", d[58:60])[0]
+        shnum = struct.unpack("<H", d[60:62])[0]
+        if shoff == 0 or shentsize == 0 or shnum == 0:
+            sys.exit("ELF has no section header table")
+        print(shoff + shnum * shentsize)
+        ')"
+        tail -c "+$((offset + 1))" chess-desktop.AppImage > payload.sqfs
+        head -c 4 payload.sqfs | grep -q 'hsqs' || { echo "no squashfs magic at ELF end" >&2; exit 1; }
+        unsquashfs -no-progress -dest appdir payload.sqfs
+      # Install the application
+      - mkdir -p /app/chess-desktop
+      - cp -a appdir/. /app/chess-desktop/
+      # Remove AppImage-specific launcher bits (the Flatpak wrapper replaces them)
+      - rm -f /app/chess-desktop/AppRun /app/chess-desktop/chess-desktop.desktop /app/chess-desktop/chess-desktop.png /app/chess-desktop/.DirIcon /app/chess-desktop/chrome-sandbox
+      # Desktop file, metainfo, icon
+      - install -Dm644 app.chessdesktop.client.desktop /app/share/applications/app.chessdesktop.client.desktop
+      - install -Dm644 app.chessdesktop.client.metainfo.xml /app/share/metainfo/app.chessdesktop.client.metainfo.xml
+      - install -Dm644 appdir/usr/share/icons/hicolor/512x512/apps/chess-desktop.png /app/share/icons/hicolor/512x512/apps/app.chessdesktop.client.png
+      # Bundled Electron/Chromium licenses
+      - install -Dm644 appdir/LICENSE.electron.txt /app/share/licenses/chess-desktop/LICENSE.electron.txt
+      - install -Dm644 appdir/LICENSES.chromium.html /app/share/licenses/chess-desktop/LICENSES.chromium.html
+      # Launcher
+      - install -Dm755 chess-desktop-wrapper /app/bin/chess-desktop
