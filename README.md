@@ -38,7 +38,34 @@ flatpak --user install chess-desktop-local app.chessdesktop.client
 
 Requires `org.freedesktop.Sdk//26.08` and the host `flatpak-builder`.
 
-## Publish a release
+## Automatic updates
+
+A scheduled [GitHub Actions workflow](.github/workflows/publish.yml) checks
+upstream daily. When Chess Desktop publishes a new AppImage release it:
+
+1. Downloads it and pins the new `sha256` in the manifest (`scripts/bump.py`)
+2. Builds the Flatpak with the same Flathub builder used locally
+   (`org.flatpak.Builder`, Freedesktop 26.08)
+3. Signs it with the `SIGNING_KEY` repo secret and publishes to the `gh-pages`
+   repository
+4. Commits the version bump back to `main`
+
+Installed Flatpaks pick it up through `flatpak update`. Nothing to do by hand.
+
+Notes:
+
+- The `SIGNING_KEY` secret holds the armored private key from
+  `~/.local/share/chessdesktop-flatpak-release/gnupg` — the same key the
+  local `publish-repo.sh` uses. **Back that GnuPG home up**; without it the
+  secret is the only copy.
+- Runs with no new upstream release are a no-op. GitHub disables scheduled
+  workflows after 60 days of repository inactivity; if that happens, run the
+  workflow manually from the Actions tab (the **force** input rebuilds and
+  republishes even without a new upstream release).
+- `publish-repo.sh` remains for local manual publishing, with identical
+  output.
+
+## Publish manually
 
 ```sh
 ./publish-repo.sh
@@ -48,18 +75,17 @@ Builds the Flatpak, signs it with the dedicated GPG key in
 `~/.local/share/chessdesktop-flatpak-release/gnupg` (override with
 `CHESSDESKTOP_GNUPGHOME`), adds it to the OSTree repository, and force-pushes
 the `gh-pages` branch to https://brent-holden.github.io/chessdesktop-flatpak.
-Back that GnuPG home up — installs only accept updates signed with it.
 
-## Updating to a new Chess Desktop version
+## Updating to a new Chess Desktop version by hand
+
+Normally the workflow handles this. Manually:
 
 1. Download the new AppImage from the
    [releases page](https://github.com/vocaldll/chess-desktop/releases) and
    run `sha256sum` on it.
-2. Update the `url` and `sha256` of the `chess-desktop.AppImage` source in
-   `app.chessdesktop.client.yml`.
-3. Update the `<releases>` entry in
-   `assets/app.chessdesktop.client.metainfo.xml`.
-4. Run `./publish-repo.sh`.
+2. `scripts/bump.py <version> <YYYY-MM-DD> <sha256>` — updates the manifest
+   and metainfo.
+3. Run `./publish-repo.sh`.
 
 ## How the packaging works
 
