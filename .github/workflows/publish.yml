@@ -149,6 +149,10 @@ jobs:
           git -C "$PAGES" config user.name "github-actions[bot]"
           git -C "$PAGES" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           [ -d "$PAGES/repo" ] || ostree init --mode=archive-z2 --repo="$PAGES/repo"
+          # git cannot store empty directories, so a fresh clone of gh-pages
+          # is missing OSTree's standard empty dirs; recreate them.
+          mkdir -p "$PAGES/repo/refs/remotes" "$PAGES/repo/refs/mirrors" \
+            "$PAGES/repo/tmp" "$PAGES/repo/extensions"
 
           flatpak build-commit-from --gpg-sign="$KEY" --src-repo=.flatpak-builder/repo \
             --subject="$NAME $VERSION" "$PAGES/repo" "app/$APP/x86_64/master"

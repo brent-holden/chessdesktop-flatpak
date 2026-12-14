@@ -47,6 +47,11 @@ fi
 git -C "$PAGES" config user.name "$(git config user.name)"
 git -C "$PAGES" config user.email "$(git config user.email)"
 [ -d "$PAGES/repo" ] || ostree init --mode=archive-z2 --repo="$PAGES/repo"
+# git cannot store empty directories, so a fresh clone of gh-pages is missing
+# OSTree's standard empty dirs; recreate them (needed when .flatpak-builder/pages
+# does not persist between runs, e.g. CI).
+mkdir -p "$PAGES/repo/refs/remotes" "$PAGES/repo/refs/mirrors" \
+    "$PAGES/repo/tmp" "$PAGES/repo/extensions"
 
 echo "==> Adding $APP ${VERSION:-?} to the repository"
 flatpak build-commit-from --gpg-sign="$KEY" --src-repo="$state/repo" \
