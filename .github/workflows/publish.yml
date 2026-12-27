@@ -13,13 +13,11 @@ name: Publish Flatpak
 # ~/.local/share/chessdesktop-flatpak-release/gnupg on the maintainer's
 # machine, ASCII-armored).
 #
-# Scheduled runs with no new release do nothing. GitHub disables schedules
-# after 60 days of repository inactivity; use workflow_dispatch (force)
-# to republish if that ever happens.
-
+# Scheduled publishing now runs through Hermes on the maintainer's own
+# infrastructure. This workflow remains as a manual fallback; the schedule
+# is intentionally disabled so the two publishers cannot race.
+#
 on:
-  schedule:
-    - cron: "17 5 * * *"
   workflow_dispatch:
     inputs:
       force:
