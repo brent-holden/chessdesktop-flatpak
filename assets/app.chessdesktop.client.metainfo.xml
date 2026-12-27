@@ -44,7 +44,7 @@
   </recommends>
 
   <releases>
-    <release version="0.8.4" date="2026-12-11">
+    <release version="1.2.0" date="2026-12-26">
       <description>
         <p>Update the packaged Chess Desktop AppImage release.</p>
       </description>
