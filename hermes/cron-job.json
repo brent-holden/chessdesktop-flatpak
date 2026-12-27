@@ -1,0 +1,18 @@
+[
+  {
+    "name": "chessdesktop-flatpak-build",
+    "schedule": "27 3 * * *",
+    "timezone": "America/New_York",
+    "script": "chessdesktop_build_trigger.py",
+    "no_agent": true,
+    "deliver": "slack:D0AR75RNS04"
+  },
+  {
+    "name": "chessdesktop-flatpak-publish",
+    "schedule": "9,24,39,54 * * * *",
+    "timezone": "America/New_York",
+    "script": "chessdesktop_publish.py",
+    "no_agent": true,
+    "deliver": "slack:D0AR75RNS04"
+  }
+]

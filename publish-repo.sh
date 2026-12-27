@@ -24,28 +24,35 @@ APP=app.chessdesktop.client
 NAME="Chess Desktop"
 URL=https://brent-holden.github.io/chessdesktop-flatpak
 HOMEPAGE=https://github.com/brent-holden/chessdesktop-flatpak
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+    origin="https://x-access-token:${GITHUB_TOKEN}@github.com/brent-holden/chessdesktop-flatpak.git"
+else
+    origin="$(git remote get-url origin)"
+fi
 export GNUPGHOME="${CHESSDESKTOP_GNUPGHOME:-$HOME/.local/share/chessdesktop-flatpak-release/gnupg}"
 KEY=$(gpg --list-secret-keys --with-colons 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
 [ -n "$KEY" ] || { echo "no signing key in $GNUPGHOME" >&2; exit 1; }
 state=.flatpak-builder
 
 echo "==> Building"
-flatpak-builder --force-clean --state-dir="$state" --repo="$state/repo" \
-    "$state/build" "$APP.yml"
+# The build host has no fusermount (only fusermount3), so flatpak-builder's
+# FUSE-based rofiles helper cannot start; use its non-FUSE fallback.
+flatpak-builder --user --force-clean --disable-rofiles-fuse \
+    --state-dir="$state" --repo="$state/repo" "$state/build" "$APP.yml"
 VERSION=$(grep -o '<release version="[^"]*"' "$state/build/files/share/metainfo/$APP.metainfo.xml" | head -1 | cut -d'"' -f2)
 
 PAGES=$state/pages
 if [ ! -d "$PAGES/.git" ]; then
     rm -rf "$PAGES"
-    if git ls-remote --exit-code origin gh-pages >/dev/null 2>&1; then
-        git clone --quiet --branch gh-pages --single-branch --depth 1 "$(git remote get-url origin)" "$PAGES"
+    if git ls-remote --exit-code "$origin" gh-pages >/dev/null 2>&1; then
+        git clone --quiet --branch gh-pages --single-branch --depth 1 "$origin" "$PAGES"
     else
         mkdir -p "$PAGES" && git -C "$PAGES" init --quiet -b gh-pages
-        git -C "$PAGES" remote add origin "$(git remote get-url origin)"
+        git -C "$PAGES" remote add origin "$origin"
     fi
 fi
-git -C "$PAGES" config user.name "$(git config user.name)"
-git -C "$PAGES" config user.email "$(git config user.email)"
+git -C "$PAGES" config user.name "${GIT_AUTHOR_NAME:-Chess Desktop Flatpak Builder}"
+git -C "$PAGES" config user.email "${GIT_AUTHOR_EMAIL:-chessdesktop-flatpak@localhost}"
 [ -d "$PAGES/repo" ] || ostree init --mode=archive-z2 --repo="$PAGES/repo"
 # git cannot store empty directories, so a fresh clone of gh-pages is missing
 # OSTree's standard empty dirs; recreate them (needed when .flatpak-builder/pages
@@ -91,6 +98,7 @@ cat > "$PAGES/index.html" <<HTML
 <p>See the <a href="$HOMEPAGE">README</a>.</p>
 HTML
 touch "$PAGES/.nojekyll"
+printf '%s\n' "$VERSION" > "$PAGES/version.txt"
 
 echo "==> Pushing gh-pages"
 git -C "$PAGES" checkout --quiet --orphan gh-pages-new

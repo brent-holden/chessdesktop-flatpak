@@ -40,30 +40,36 @@ Requires `org.freedesktop.Sdk//26.08` and the host `flatpak-builder`.
 
 ## Automatic updates
 
-A scheduled [GitHub Actions workflow](.github/workflows/publish.yml) checks
-upstream daily. When Chess Desktop publishes a new AppImage release it:
+A scheduled Hermes job checks upstream nightly. When Chess Desktop publishes
+a new AppImage release it:
 
 1. Downloads it and pins the new `sha256` in the manifest (`scripts/bump.py`)
 2. Builds the Flatpak with distro `flatpak-builder` against the Freedesktop
-   26.08 runtimes (the same manifest and build steps used locally)
-3. Signs it with the `SIGNING_KEY` repo secret and publishes to the `gh-pages`
+   26.08 runtimes on the maintainer's own host
+3. Signs it with the dedicated repository key and publishes to the `gh-pages`
    repository
 4. Commits the version bump back to `main`
+5. Announces the `.flatpakref` URL through Hermes
 
 Installed Flatpaks pick it up through `flatpak update`. Nothing to do by hand.
 
-Notes:
+The Hermes jobs live in `hermes/cron-job.json`:
 
-- The `SIGNING_KEY` secret holds the armored private key from
-  `~/.local/share/chessdesktop-flatpak-release/gnupg` — the same key the
-  local `publish-repo.sh` uses. **Back that GnuPG home up**; without it the
-  secret is the only copy.
-- Runs with no new upstream release are a no-op. GitHub disables scheduled
-  workflows after 60 days of repository inactivity; if that happens, run the
-  workflow manually from the Actions tab (the **force** input rebuilds and
-  republishes even without a new upstream release).
-- `publish-repo.sh` remains for local manual publishing, with identical
-  output.
+- `chessdesktop-flatpak-build` runs `scripts/hermes_build_trigger.py` nightly.
+  It starts `scripts/hermes_build.py` on the host through a forced-command
+  SSH key. The build runs in the background because Hermes cron jobs have a
+  three-minute limit.
+- `chessdesktop-flatpak-publish` runs `scripts/hermes_publish.py` every 15
+  minutes. It stays silent until GitHub Pages serves the new version, then
+  announces the `.flatpakref` once.
+
+The signing key is the same dedicated key used by `publish-repo.sh`. It lives
+on the Hermes data volume at `chessdesktop-flatpak/gnupg`. **Back that GnuPG
+home up**; without it clients will not trust future updates.
+
+The old [GitHub Actions workflow](.github/workflows/publish.yml) is now
+manual-only so it cannot race the Hermes publisher. It remains available as
+a fallback from the Actions tab.
 
 ## Publish manually
 
