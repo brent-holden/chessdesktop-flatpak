@@ -60,11 +60,12 @@ modules:
         sha256: f1605ef720aa0b23939a49ef4491f6e734333ccc4bda4324d330da647e105328
     buildsystem: simple
     build-commands:
-      # Only unsquashfs is needed; AppImage payloads from electron-builder use
-      # zlib compression, so optional compressor support is not required.
+      # Only unsquashfs is needed. electron-builder AppImages now compress
+      # their SquashFS payload with zstd (older ones used zlib/gzip), so zstd
+      # support must stay enabled; the Freedesktop SDK ships libzstd.
       # flatpak-builder strips the archive's single top-level directory,
       # so the sources are at ./squashfs inside the build sandbox.
-      - make -C squashfs-tools XZ_SUPPORT=0 LZO_SUPPORT=0 ZSTD_SUPPORT=0 -j "$(nproc)"
+      - make -C squashfs-tools XZ_SUPPORT=0 LZO_SUPPORT=0 ZSTD_SUPPORT=1 -j "$(nproc)"
       - install -Dm755 squashfs-tools/unsquashfs /app/bin/unsquashfs
 
   - name: chess-desktop
