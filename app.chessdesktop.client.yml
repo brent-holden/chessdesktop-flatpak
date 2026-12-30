@@ -73,8 +73,8 @@ modules:
     sources:
       # Official upstream release artifact (v0.8.4, x86_64). MIT licensed.
       - type: file
-        url: https://github.com/vocaldll/chess-desktop/releases/download/v1.2.0/Chess-Desktop-x86_64.AppImage
-        sha256: 4d5bb5f01bfcd33575d451f84be81a8ec29bdc0eaa8bd77a664551de9d2b812f
+        url: https://github.com/vocaldll/chess-desktop/releases/download/v1.3.0/Chess-Desktop-x86_64.AppImage
+        sha256: 9934e78ad14c2bf5c89fd078e0b4eeb7696fa6f194046e7a90cf8461d6e57a23
         dest-filename: chess-desktop.AppImage
       - type: file
         path: assets/app.chessdesktop.client.desktop
